@@ -634,8 +634,8 @@ func TestReferrerPolicyKeepsSameOrigin(t *testing.T) {
 
 func TestOriginNullIsRefusedWithReason(t *testing.T) {
 	h := newHarness(t)
-	h.create("base", "s1")
-	tok := linkToken(t, h.notify.last(), "Approve 1h")
+	h.create("baseline-trial", "s1")
+	tok := linkToken(t, h.notify.msgs[0], "Approve 1h")
 	_, ck, nonce, _ := h.confirm(tok, nil)
 	if code, _ := h.decide(tok, ck, nonce, "null", nil); code != http.StatusForbidden {
 		t.Fatalf("Origin null: code %d, want 403", code)
