@@ -100,3 +100,19 @@ token role. Those mirror homelab-deployment's
 - a token isn't renewable and is capped at 8h
 - a wrap unwraps only once and dies at its TTL
 - revoke works
+
+## Limits
+
+- **Paths are informational.** Every approved token gets the fixed elevated
+  policy (`devbox-elevated`: KV v2 under `secret/`, with explicit denies on
+  `sys/*`, `auth/token/create*` and the broker's own secrets). The paths an agent
+  names are shown to the approver and recorded in token metadata, but they don't
+  narrow the token. Enforcing them would mean the broker writing OpenBao policies
+  at runtime (`sys/policy`), a far more dangerous right than it has now.
+- **The session name is a label, not an identity.** Sessions in one devbox pod
+  share its ServiceAccount, so the broker can verify the role, namespace and
+  ServiceAccount but not which session sent `X-Devbox-Session`. It's shown to the
+  approver as the session's claim. Treat agents in one pod as one trust domain
+  (they already share `~/.vault-token`).
+- **It's a consent and audit layer while the pod can mint ServiceAccount tokens.**
+  An agent with cluster-admin can bypass it (homelab-deployment#165 narrows that).

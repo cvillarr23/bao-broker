@@ -175,13 +175,15 @@ func (b *Broker) handleCreate(w http.ResponseWriter, r *http.Request) {
 	b.Log.Info("request created", "event", "request.created", "request_id", req.ID, "session", c.Session,
 		"role", c.Role, "policy", req.Policy, "reason", reason, "paths", in.Paths, "ttl", ttl.String())
 
-	paths := "(no paths given; policy " + req.Policy + ")"
+	// The token always gets req.Policy; the paths only tell the approver what the
+	// agent says it needs. Say so, so an approval isn't read as path-scoped.
+	paths := "none named"
 	if len(in.Paths) > 0 {
 		paths = strings.Join(in.Paths, ", ")
 	}
 	msg := Message{
 		Title:    "OpenBao elevation: " + c.Session,
-		Body:     fmt.Sprintf("%s\nPaths: %s\nAsked TTL: %s\nRole: %s · Request %s\nLinks expire in %s.", reason, paths, ttl, c.Role, req.ID, b.Store.limits.ApprovalWindow),
+		Body:     fmt.Sprintf("%s\nGrants: policy %s (its full scope, not only the paths)\nPaths named (informational): %s\nAsked TTL: %s\nRole: %s · Request %s\nLinks expire in %s.", reason, req.Policy, paths, ttl, c.Role, req.ID, b.Store.limits.ApprovalWindow),
 		Priority: 4,
 		Tags:     []string{"key"},
 		Actions: []ViewAction{
@@ -459,8 +461,8 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <dt>Session</dt><dd>{{.Caller.Session}}</dd>
 <dt>Source role</dt><dd>{{.Caller.Role}}</dd>
 <dt>Reason</dt><dd>{{.Reason}}</dd>
-<dt>Requested paths</dt><dd>{{range .Paths}}<code>{{.}}</code> {{else}}none given{{end}}</dd>
-<dt>Policy granted</dt><dd><code>{{.Policy}}</code></dd>
+<dt>Policy granted</dt><dd><code>{{.Policy}}</code>: the token gets this policy's full scope</dd>
+<dt>Paths named (informational, not enforced)</dt><dd>{{range .Paths}}<code>{{.}}</code> {{else}}none named{{end}}</dd>
 <dt>Asked TTL</dt><dd>{{.RequestedTTL}}</dd>
 <dt>Requested at</dt><dd>{{.CreatedAt.UTC.Format "2006-01-02 15:04:05 UTC"}}</dd>
 <dt>Request id</dt><dd><code>{{.ID}}</code></dd>
