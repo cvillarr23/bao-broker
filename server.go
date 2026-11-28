@@ -288,7 +288,10 @@ func securityHeaders(h http.Handler) http.Handler {
 		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		hd.Set("X-Frame-Options", "DENY")
 		hd.Set("X-Content-Type-Options", "nosniff")
-		hd.Set("Referrer-Policy", "no-referrer")
+		// same-origin, not no-referrer: under no-referrer browsers send `Origin: null`
+		// on form POSTs (Fetch spec), which fails sameOrigin. same-origin still keeps
+		// the single-use link out of any other site's Referer.
+		hd.Set("Referrer-Policy", "same-origin")
 		hd.Set("Cache-Control", "no-store")
 		h.ServeHTTP(w, r)
 	})
@@ -375,9 +378,20 @@ func (b *Broker) handleDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	token := r.PathValue("token")
 	ck, err := r.Cookie(csrfCookie)
-	if !b.sameOrigin(r) || err != nil || r.ParseForm() != nil ||
-		!hmac.Equal([]byte(r.PostForm.Get("csrf")), []byte(b.csrfFor(ck.Value, token))) {
-		b.Log.Warn("csrf check failed", "event", "approval.csrf_failed")
+	reason := ""
+	switch {
+	case !b.sameOrigin(r):
+		reason = "origin"
+	case err != nil:
+		reason = "cookie_missing"
+	case r.ParseForm() != nil:
+		reason = "form"
+	case !hmac.Equal([]byte(r.PostForm.Get("csrf")), []byte(b.csrfFor(ck.Value, token))):
+		reason = "token_mismatch"
+	}
+	if reason != "" {
+		// The Origin value is logged (it's an origin, not a secret); never the cookie or token.
+		b.Log.Warn("csrf check failed", "event", "approval.csrf_failed", "reason", reason, "origin", r.Header.Get("Origin"))
 		b.page(w, http.StatusForbidden, pageData{Title: "Request refused", Note: "Open the link from the notification again."})
 		return
 	}

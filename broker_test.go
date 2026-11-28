@@ -619,3 +619,28 @@ func TestParseRoles(t *testing.T) {
 		}
 	}
 }
+
+// Under Referrer-Policy: no-referrer, browsers send `Origin: null` on form POSTs
+// (Fetch spec), which made sameOrigin reject every real approval. The policy must
+// keep the Origin for same-origin requests.
+func TestReferrerPolicyKeepsSameOrigin(t *testing.T) {
+	h := newHarness(t)
+	rec := httptest.NewRecorder()
+	h.ui.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/style.css", nil))
+	if got := rec.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy = %q, want same-origin", got)
+	}
+}
+
+func TestOriginNullIsRefusedWithReason(t *testing.T) {
+	h := newHarness(t)
+	h.create("base", "s1")
+	tok := linkToken(t, h.notify.last(), "Approve 1h")
+	_, ck, nonce, _ := h.confirm(tok, nil)
+	if code, _ := h.decide(tok, ck, nonce, "null", nil); code != http.StatusForbidden {
+		t.Fatalf("Origin null: code %d, want 403", code)
+	}
+	if !strings.Contains(h.logs.String(), `"reason":"origin"`) {
+		t.Fatalf("csrf failure should log reason=origin; logs: %s", h.logs.String())
+	}
+}
